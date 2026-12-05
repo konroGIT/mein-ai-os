@@ -1,0 +1,41 @@
+# Zugangsdaten & API-Keys (NIEMALS hochladen!)
+.env
+.env.*
+!.env.example
+*secret*
+*token*
+*credentials*
+*.pem
+*.key
+
+# Lokale Agenten-Konfiguration & Sitzungsdaten
+config/openclaw.yaml
+config/local.*
+.openclaw/
+sessions/
+whatsapp-session/
+auth_info_baileys/
+
+# Datenbanken, Caches & Logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+cache/
+tmp/
+temp/
+
+# Abhängigkeiten
+node_modules/
+venv/
+.venv/
+__pycache__/
+
+# macOS & Editor-Dateien
+.DS_Store
+.AppleDouble
+.LSOverride
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.vscode/
