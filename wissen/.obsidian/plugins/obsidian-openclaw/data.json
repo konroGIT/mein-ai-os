@@ -1,0 +1,19 @@
+{
+  "gatewayUrl": "http://127.0.0.1:18789",
+  "gatewayTokenEncrypted": "djEwmMPBUsmMe7lRcmgiy1qkHPA4dx5lNmmN+968p7UbFMrLymIcaJDR9FXqkFJJR3Kq6KiW9kEzLocSc2rn9KNEew==",
+  "gatewayTokenPlaintext": "",
+  "showActionsInChat": false,
+  "auditLogEnabled": false,
+  "auditLogPath": "OpenClaw/audit-log.md",
+  "syncEnabled": false,
+  "syncServerUrl": "",
+  "syncPaths": [
+    {
+      "remotePath": "notes",
+      "localPath": "OpenClaw/Notes",
+      "enabled": false
+    }
+  ],
+  "syncInterval": 0,
+  "syncConflictBehavior": "ask"
+}

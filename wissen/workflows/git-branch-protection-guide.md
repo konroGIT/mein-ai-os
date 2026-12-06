@@ -1,89 +1,107 @@
-# 🔒 Interaktive Anleitung: Git Branch Protection für `main` einrichten
+# 🔒 Interaktive Anleitung: Git Branch Ruleset für `main` einrichten
 
-> **Ziel:** Direkte Pushes auf `main` verhindern → nur noch über Feature-Branches + Pull Requests (Merge Requests).
+> **Ziel:** Direkte Pushes auf `main` verhindern → nur noch über Feature-Branches + Pull Requests (Merge Requests).  
 > **Repo:** `mein-AI-OS` (GitHub: `konroGIT/mein-ai-os`)
 
 ---
 
 ## 📋 Checkliste: Was soll geschützt werden?
 
-- [ ] **Kein direkter Push** auf `main`
+- [ ] **Kein direkter Push** auf `main` (nur über Pull Requests)
 - [ ] **Pull Request Pflicht** vor Merge
-- [ ] **Mind. 1 Review** (Approval) erforderlich
-- [ ] **CI-Statuschecks** müssen grün sein (Tests, Lint, Build)
+- [ ] **Review-Regel passend zum Team:** `0` Approvals für Solo-Repos (sonst sperrst du dich selbst aus!) oder `1` für Teams
 - [ ] **Konversationen aufgelöst** vor Merge
 - [ ] **Lineare History** (keine Merge-Commits → Squash/Rebase)
-- [ ] **Kein Bypass für Admins** (auch du nicht!)
-- [ ] **Branch sperren** gegen Löschen
+- [ ] **Force Pushes & Löschen blockieren** (statt `Lock branch`, da `Lock branch` auch PRs blockiert!)
+- [ ] **Kein Bypass für Admins** (Bypass-Liste leer lassen)
+- [ ] *(Optional)* **CI-Statuschecks**, sobald GitHub Actions eingerichtet sind
 
 ---
 
-## 🎯 Methode 1: GitHub Web-UI (einmalig, empfohlen)
+## 🎯 Methode 1: GitHub Web-UI über Rulesets (empfohlen)
+
+> **Wichtig:** Du musst auf GitHub eingeloggt sein, sonst ist der Reiter **Settings** unsichtbar. GitHub nutzt heute **Rulesets** statt der veralteten *Branch protection rules*.
 
 ### Schritt-für-Schritt
 
-1. **Repo öffnen:** https://github.com/konroGIT/mein-ai-os
-2. **Settings** (Zahnrad oben rechts) → **Branches** (links im Menü)
-3. **Branch protection rules** → **Add rule**
-4. **Branch name pattern:** `main`
-5. **Haken setzen** (Copy-Paste in Notizen):
+1. **Repo öffnen & einloggen:** https://github.com
+2. **Settings** (oben rechts in der Repo-Leiste) → links im Menü **Rules** → **Rulesets**
+3. **New ruleset** → **New branch ruleset**
+4. **Basis-Einstellungen ausfüllen:**
+   * **Ruleset Name:** `Protect main`
+   * **Enforcement status:** `Active`
+   * **Bypass list:** leer lassen *(damit auch Admins nicht versehentlich direkt pushen)*
+5. **Ziel-Branch festlegen:**
+   * Unter **Target branches** → **Add target** → **Include default branch** *(wählt automatisch `main`)*
+6. **Branch rules aktivieren** (Copy-Paste-Checkliste):
 
-```
+```text
+☑ Restrict deletions
 ☑ Require a pull request before merging
-    ☑ Require approvals → 1 (oder 2)
-    ☑ Dismiss stale PR approvals when new commits are pushed
-    ☑ Require review from Code Owners (falls CODEOWNERS existiert)
+    → Required approvals: 0 (für Solo-Repo) | 1 (wenn zweiter Account/Reviewer existiert)
+    ☑ Dismiss stale pull request approvals when new commits are pushed (optional)
+    ☑ Require conversation resolution before merging
+    → Allowed merge methods: ☑ Squash (optional: ☑ Rebase) – für lineare History
+☑ Block force pushes
 
-☑ Require status checks to pass before merging
-    → Wähle deine CI-Checks aus (z. B. lint, test, build)
-
-☑ Require conversation resolution before merging
-☑ Require signed commits (optional)
-☑ Require linear history
-☑ Do not allow bypassing the above settings
-☑ Restrict who can push to matching branches → "No one"
-☑ Lock branch
+☐ NICHT anhaken: "Lock branch" (macht den Branch komplett Read-Only, blockiert auch PRs!)
+☐ NICHT anhaken: "Require status checks to pass" (solange noch keine CI/Actions im Repo existieren)
 ```
 
-6. **Create** / **Save changes**
+7. Ganz unten auf **Create** klicken.
 
 ---
 
-## 🛠️ Methode 2: GitHub CLI (`gh`) – für Automatisierung/Scripting
+## 🛠️ Methode 2: GitHub CLI (`gh`) – Ruleset per API anlegen
 
 > Voraussetzung: `gh` installiert & authentifiziert (`gh auth login`)
 
-### Einmaliger Befehl (alle Regeln auf einmal)
+### Einmaliger Befehl (aktuelles Ruleset-API-Format)
 
 ```bash
-gh api --method PUT /repos/konroGIT/mein-ai-os/branches/main/protection \
-  --field required_pull_request_reviews='{"required_approving_review_count":1,"dismiss_stale_reviews":true,"require_code_owner_reviews":false}' \
-  --field enforce_admins=true \
-  --field required_status_checks='{"strict":true,"contexts":["lint","test","build"]}' \
-  --field required_conversation_resolution=true \
-  --field required_linear_history=true \
-  --field allow_force_pushes=false \
-  --field allow_deletions=false \
-  --field block_creations=false \
-  --field required_signatures=false \
-  --field restrictions='{"users":[],"teams":[],"apps":[]}'
+gh api --method POST /repos/konroGIT/mein-ai-os/rulesets \
+  --input - << 'EOF'
+{
+  "name": "Protect main",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["~DEFAULT_BRANCH"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    { "type": "required_linear_history" },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": true,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": true,
+        "allowed_merge_methods": ["squash", "rebase"]
+      }
+    }
+  ],
+  "bypass_actors": []
+}
+EOF
 ```
 
-> **Hinweis:** Passe `contexts` an deine tatsächlichen CI-Job-Namen an (in GitHub Actions: `jobs.<job_id>.name`).
+> **Hinweis:** Wenn du später mit einem zweiten Account/Reviewer arbeitest, ändere `"required_approving_review_count"` von `0` auf `1`.
 
-### Einzelne Regeln setzen/prüfen
+### Rulesets per CLI prüfen oder verwalten
 
 ```bash
-# Aktuelle Protection anzeigen
-gh api /repos/konroGIT/mein-ai-os/branches/main/protection
+# Alle Rulesets im Repo anzeigen
+gh api /repos/konroGIT/mein-ai-os/rulesets
 
-# Nur "Require PR" aktivieren
-gh api --method PUT /repos/konroGIT/mein-ai-os/branches/main/protection \
-  --field required_pull_request_reviews='{"required_approving_review_count":1,"dismiss_stale_reviews":true}'
-
-# Admin-Bypass deaktivieren (wichtig!)
-gh api --method PUT /repos/konroGIT/mein-ai-os/branches/main/protection \
-  --field enforce_admins=true
+# Details eines bestimmten Rulesets abrufen (<RULESET_ID> aus obiger Ausgabe)
+gh api /repos/konroGIT/mein-ai-os/rulesets/<RULESET_ID>
 ```
 
 ---
@@ -100,19 +118,19 @@ git push origin main
 ```
 
 **Erwarteter Fehler:**
-```
-remote: error: GH006: Protected branch update failed for refs/heads/main.
-remote: error: At least 1 approving review is required by reviewers with write access.
+```text
+remote: error: GH013: Repository rule violations found for refs/heads/main.
+remote: - Changes must be made through a pull request.
 ```
 
-→ **Erfolg!** Der Schutz ist aktiv.
+*(Danach den lokalen leeren Test-Commit wieder entfernen: `git reset --hard origin/main`)*
 
 ---
 
 ## 🔧 Lokaler Pre-Push Hook (Client-seitig, optional)
 
 > Warnt/blockt *lokal* vor versehentlichem Push auf `main`.  
-> **Nicht durchsetzbar** (jeder kann Hooks umgehen), aber nützlich als Erinnerung.
+> **Nicht durchsetzbar** (jeder kann Hooks umgehen), aber nützlich als sofortige Erinnerung im Terminal.
 
 ### Installation (einmalig pro Klon)
 
@@ -146,6 +164,8 @@ git checkout main
 git commit --allow-empty -m "test local hook"
 git push origin main
 # → Sollte mit Exit-Code 1 abbrechen und Meldung zeigen
+# Danach aufräumen:
+git reset --hard origin/main
 ```
 
 ---
@@ -158,33 +178,28 @@ git checkout main
 git pull origin main
 
 # 2. Feature-Branch erstellen (sprechender Name)
-git checkout -b feature/schmerzmittel-vergleich-hinzufuegen
-# oder: fix/typo-readme, chore/update-deps, docs/ausbildung-leitfaden
+git checkout -b feature/mein-neues-thema
+# oder: fix/typo-readme, chore/update-deps, docs/git-ruleset-guide
 
 # 3. Arbeiten, committen (atomare, sinnvolle Commits)
-git add wissen/gesundheit/schmerzmittel/ass-ibuprofen-paracetamol-vergleich-spiegel.md
-git commit -m "feat(gesundheit): Schmerzmittel-Vergleich (SPIEGEL) hinzufügen
-
-- Bereinigter Markdown-Artikel zu ASS, Ibuprofen, Paracetamol
-- Entscheidungshilfen, Risiken, Dosierung, Kinder, Schwangerschaft
-- Kombiprodukte-Bewertung, Faustregeln, seriöse Quellen"
+git add wissen/workflows/git-branch-protection-guide.md
+git commit -m "docs(workflows): Git-Ruleset-Anleitung für main aktualisieren"
 
 # 4. Pushen auf Feature-Branch (NICHT main!)
-git push -u origin feature/schmerzmittel-vergleich-hinzufuegen
+git push -u origin feature/mein-neues-thema
 
 # 5. Auf GitHub: Pull Request öffnen
-#    - Titel: "feat(gesundheit): Schmerzmittel-Vergleich hinzufügen"
+#    - Titel: "docs(workflows): Git-Ruleset-Anleitung für main aktualisieren"
 #    - Beschreibung: Was, Warum, Testing
-#    - Reviewer zuweisen (optional)
-#    - Labels setzen: feature, gesundheit, documentation
+#    - Labels setzen: documentation, workflow
 
-# 6. CI läuft → Reviews kommen → Approve → Merge (Squash & Merge empfohlen)
+# 6. Prüfen → Konversationen auflösen → Merge (Squash & Merge)
 
 # 7. Nach Merge: lokal main aktualisieren & Feature-Branch löschen
 git checkout main
 git pull origin main
-git branch -d feature/schmerzmittel-vergleich-hinzufuegen
-git push origin --delete feature/schmerzmittel-vergleich-hinzufuegen  # optional: Remote-Branch löschen
+git branch -d feature/mein-neues-thema
+git push origin --delete feature/mein-neues-thema  # optional: Remote-Branch löschen
 ```
 
 ---
@@ -195,16 +210,16 @@ git push origin --delete feature/schmerzmittel-vergleich-hinzufuegen  # optional
 [alias]
     # Feature-Branch starten
     feature = "!f() { git checkout main && git pull && git checkout -b feature/$1; }; f"
-    # PR-Vorbereitung: pushen + PR-URL öffnen (macOS)
+    # PR-Vorbereitung: pushen + PR-URL öffnen
     pr = "!f() { git push -u origin HEAD && gh pr create --web; }; f"
-    # Nach Merge aufräumen
-    cleanup = "!git checkout main && git pull && git branch --merged | grep -v '^\\*\\|main$' | xargs -r git branch -d && git remote prune origin"
+    # Nach Merge aufräumen (macOS- & Linux-kompatibel)
+    cleanup = "!git checkout main && git pull && git branch --merged | grep -vE '^\\*|main|master' | xargs -n 1 git branch -d && git remote prune origin"
 ```
 
 Nutzung:
 ```bash
 git feature "mein-neues-thema"
-# ... arbeiten ...
+# ... arbeiten & committen ...
 git pr
 # ... nach Merge ...
 git cleanup
@@ -216,31 +231,32 @@ git cleanup
 
 | Problem | Lösung |
 |---------|--------|
+| **Settings**-Tab fehlt auf GitHub | Oben rechts über **Sign in** in deinen Account (`konroGIT`) einloggen |
 | `gh` nicht installiert | `brew install gh` (macOS) / `sudo apt install gh` (Ubuntu) |
-| `gh auth login` schlägt fehl | Token in GitHub Settings → Developer settings → Personal access tokens (classic) → `repo`, `admin:repo_hook` |
-| CI-Statuschecks nicht gefunden | In GitHub Actions: `jobs.<job_id>.name` exakt in `contexts` eintragen |
-| "Required status check not found" | CI muss **mindestens einmal** gelaufen sein, bevor es in der Liste erscheint |
-| Admin kann trotzdem pushen | `enforce_admins: true` prüfen (in UI: "Do not allow bypassing...") |
-| Merge-Button grau | Alle Haken prüfen: PR offen? Reviews? CI grün? Konversationen gelöst? |
+| `gh auth login` schlägt fehl | Token unter GitHub → Settings → Developer settings → Personal access tokens (Fine-grained: *Administration: Read & Write* für dieses Repo) |
+| Du kannst deinen eigenen PR nicht approven | GitHub verbietet Self-Approvals: **Required approvals** im Ruleset auf `0` setzen (reicht für PR-Pflicht völlig aus) |
+| Merge-Button bleibt trotz PR grau | Prüfen, ob **Lock branch** versehentlich aktiv ist (deaktivieren) oder ungelöste Review-Kommentare offen sind |
+| Admin kann trotzdem direkt pushen | Im Ruleset sicherstellen, dass die **Bypass list** komplett leer ist |
 
 ---
 
 ## 📚 Weiterführende Links
 
-- [GitHub Docs: Branch Protection Rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/managing-rulesets-for-a-repository)
-- [GitHub Docs: Required Status Checks](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/about-status-checks)
-- [GitHub CLI `gh api` Reference](https://cli.github.com/manual/gh_api)
-- [Conventional Commits](https://www.conventionalcommits.org/) – für saubere Commit-Messages
-- [GitHub Flow](https://docs.github.com/en/get-started/quickstart/github-flow) – offizieller Workflow
+- [GitHub Docs: Managing Rulesets for a Repository](https://github.com)
+- [GitHub Docs: About Status Checks](https://github.com)
+- [GitHub CLI `gh api` Reference](https://github.com)
+- [Conventional Commits](https://conventionalcommits.org) – für saubere Commit-Messages
+- [GitHub Flow](https://github.com) – offizieller Workflow
 
 ---
 
 ## 📝 Metadaten
 
 - **Erstellt:** 06.12.2026
+- **Aktualisiert:** 06.12.2026 (umgestellt auf GitHub Rulesets & Solo-Repo-Kompatibilität)
 - **Repo:** `konroGIT/mein-ai-os`
 - **Branch:** `main`
-- **Tags:** #git #github #branch-protection #workflow #ci-cd #devops
+- **Tags:** #git #github #rulesets #branch-protection #workflow #ci-cd #devops
 - **Verwandt:** `wissen/workflows/` (n8n, Scripts)
 
 ---
@@ -249,9 +265,9 @@ git cleanup
 
 > **Klicke nicht nur – tu es jetzt.** 🚀
 
-1. **Web-UI:** https://github.com/konroGIT/mein-ai-os/settings/branches → **Add rule** → `main` → Haken setzen → **Create**
-2. **Testen:** `git push origin main` (sollte fehlschlagen)
-3. **Workflow leben:** Nächstes Mal `git feature "thema"` → `git pr` → Review → Merge
+1. **Web-UI:** https://github.com → Name `Protect main` → **Enforcement: Active** → **Target: Include default branch** → Haken setzen → **Create**
+2. **Testen:** `git commit --allow-empty -m "test" && git push origin main` (muss `GH013` liefern) → danach `git reset --hard origin/main`
+3. **Workflow leben:** Nächstes Mal `git feature "thema"` → `git pr` → Merge
 
 ---
 
